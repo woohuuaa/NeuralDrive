@@ -19,7 +19,8 @@ dist/
 
 # Simulator dataset and application
 IMG/
-driving_log.csv
+driving_log*.csv
+driving_log*.csv.bak
 simulator-windows-64/
 simulator-mac/
 virtual_joystick.py
@@ -29,7 +30,8 @@ virtual_joystick.py
 *.keras
 *.ckpt
 checkpoint
-training_outputs/
+training_outputs*/
+trials/
 logs/
 
 # Temporary files
@@ -40,15 +42,20 @@ tmp/
 # Local editor and Codex files
 .agents/
 .codex/
+.claude/
 .vscode/
 .idea/
 .claude/
 
 # Operating system files
 .DS_Store
+._*
+__MACOSX/
 Thumbs.db
 Desktop.ini
 
-# Instructor-provided or superseded local files
+# Local reference files and utilities
+/PROJECT_GLOSSARY.txt
+/virtual_joystick.py
 Final_Project.pdf
 package_list (2).txt
