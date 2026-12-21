@@ -100,7 +100,7 @@ training_outputs/
     training_history.png
 ```
 
-The checkpoint with the lowest validation MSE is saved as that run's `model.h5`. After training, it is copied to the project-root `model.h5`, replacing the previous root checkpoint. Keep a separate copy of any model you want to preserve. CSV epoch numbers start at zero; plots and the experiment tables below start at one.
+The checkpoint with the lowest validation MSE is saved as that run's `model.h5`. After training, it is copied to the project-root `model.h5`, replacing the previous root checkpoint. Keep a separate copy of any model you want to preserve. CSV epoch numbers start at zero; plots start at one.
 
 The current trainer uses equal contributions from training frames to the MSE. It runs for the configured epoch count. A LambdaCallback prepares augmentation for each training epoch; CSVLogger, TensorBoard, and ModelCheckpoint record metrics and save the best model.
 
@@ -221,88 +221,3 @@ training_outputs*/          Local checkpoints, CSV metrics and training curves
 logs/                       Local TensorBoard event files
 trials/                     Local simulator recordings and telemetry
 ```
-
-## Development Journey
-
-### Starting with hyperparameters
-
-I initially focused on changing the learning rate, batch size, and number of epochs. The differences were often small, so I started looking more closely at the training data and tried data augmentation. This shifted my attention toward the examples the model actually sees, including turns and views away from the center of the road.
-
-### From one-time augmentation to online augmentation
-
-My first approach applied augmentation once before training. It gave me a fixed set of transformed images, but every epoch reused those same transformations. Shuffling their order did not create new variations.
-
-Later, I learned how to use Keras for online augmentation. The current `TrainingBatches` sequence resamples transformations every epoch and applies them while preparing batches. The steering target must stay consistent with the image: mirroring reverses its sign, and a horizontal shift needs a corresponding correction. Color changes keep the target unchanged.
-
-### Comparing horizontal flip fractions
-
-An earlier experiment compared 50% and 25% horizontal flipping. The saved logs contain these selected checkpoints:
-
-| Experiment | Local run suffix | Best epoch | Validation MSE | Validation MAE |
-| --- | --- | ---: | ---: | ---: |
-| 50% flip | `_04` | 20 | 0.015982 | 0.080410 |
-| 25% flip | `_05` | 18 | 0.015626 | 0.079446 |
-
-The 25% run had slightly lower validation errors. These results belong to the earlier pipeline and do not establish how every later augmentation setting affects driving.
-
-### Checking online color augmentation
-
-The later experiments compared checkpoints on the same 447 recorded camera frames from `online_shift_04`. Trial checkpoint hashes associate `online_shift_04`, `online_shift_05`, and `online_shift_06` with runs `_08`, `_09`, and `_10`, respectively.
-
-| Recorded run | Best epoch | Validation MSE | Validation MAE |
-| --- | ---: | ---: | ---: |
-| Run 08: replay reference | 38 | 0.015942 | 0.079802 |
-| Run 09: color jitter at 50% | 31 | 0.016491 | 0.080207 |
-| Run 10: color jitter disabled | 34 | 0.016446 | 0.082037 |
-| Run 11: image-only checkpoint | 31 | 0.016999 | 0.080213 |
-
-The saved comparison identifies the jitter switch between runs 09 and 10; run 08 used a different augmentation pipeline. Turning jitter off slightly lowered validation MSE but increased MAE.
-
-On the visually tagged subset of the same replay frames:
-
-| Checkpoint | Positive steering near the left line | Negative steering near the right line |
-| --- | ---: | ---: |
-| Run 08 | 7 / 19 | 57 / 67 |
-| Run 09 | 16 / 19 | 55 / 67 |
-| Run 10 | 13 / 19 | 57 / 67 |
-
-Run 10 predicted a lower steering value than run 09 on 362 of the 447 frames. Its changes favored some right-edge examples while weakening the rightward response in some left-edge examples. The labels depend on the visible yellow line, camera heading, and perspective; steering sign alone does not measure recovery. The frames include repeated visits to the same stretches, and separate drives follow different positions and timestamps.
-
-Comparing runs 08, 09, and 10 shows why it helps to inspect both steering directions alongside average validation error.
-
-### Recent training runs
-
-The newer runs use the shorter `training_outputs` directory prefix. These names are separate from the older `training_outputs_smooth_center_shift_weighted_*` runs listed above.
-
-| Local run directory | Logged epochs | Best epoch | Validation MSE | Validation MAE |
-| --- | ---: | ---: | ---: | ---: |
-| `training_outputs_02` | 40 | 31 | 0.017036 | 0.080331 |
-| `training_outputs_03` | 40 | 30 | 0.017033 | 0.081409 |
-| `training_outputs_04` | 5 | 5 | 0.018673 | 0.080812 |
-| `training_outputs_05` | 35 | 31 | 0.017090 | 0.080487 |
-| `training_outputs_06` | 40 | 31 | 0.017091 | 0.080488 |
-
-Each row is calculated from that run's local `training_log.csv`, using its lowest `val_loss`. The shorter logs are reported with the number of epochs actually recorded. Historical CSV files contain metrics rather than full configuration snapshots; the current defaults above describe the current source code.
-
-The latest root `model.h5` matches `training_outputs_06/model.h5`. That run recorded 40 epochs and selected epoch 31. To test the saved checkpoint directly, use a fresh trial name:
-
-```bash
-python drive.py training_outputs_06/model.h5 trial_06_new --project-controller
-```
-
-The recent telemetry records can also be matched to their checkpoints using the saved SHA-256 values:
-
-| Trial directory | Matching checkpoint directory | Telemetry rows | Last logged time |
-| --- | --- | ---: | ---: |
-| `online_shift_07` | `training_outputs_02` | 2,727 | 284.719 s |
-| `online_shift_09` | `training_outputs_06` | 2,878 | 291.250 s |
-
-These times are elapsed timestamps from the recorded drives. Comparisons between separate drives also need to account for their different vehicle positions and camera views.
-
-### Current implementation and lessons learned
-
-The implementation now makes the timing of online augmentation explicit: `model.fit()` supplies the epoch number through a callback, and the sequence prepares that epoch's parameters before serving batches. This is especially relevant when using multiple data-loading workers. Startup output also lists the active augmentation probabilities, crop range, and worker count so the configuration can be checked before a run.
-
-Training uses the combined targets, while validation uses the original recorded commands, so their curves measure different target conditions. The recent metrics continue to reinforce the need to inspect steering behavior alongside average error.
-
-The main lesson for me has been to examine how data is prepared and when augmentation happens, as well as tune the model. I now understand why one-time augmentation and online augmentation give different training experiences, and why image changes must remain consistent with steering targets. The experiments also show why a small change in one metric needs to be checked against the model's actual steering behavior.
