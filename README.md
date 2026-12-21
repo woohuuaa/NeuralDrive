@@ -155,30 +155,6 @@ Validation uses the original recorded steering and the simulator's standard prep
 
 The model uses Adam, MSE loss, and MAE reporting. It maps one `66 × 200 × 3` image to one steering value.
 
-## Baseline Comparison Scripts
-
-The primary training entry point is `train.py`. Two earlier scripts remain available for baseline comparisons:
-
-| Script | Training images | Model output | Logs and plots |
-| --- | --- | --- | --- |
-| `training.py` | Center camera | `model.h5` | `training_outputs/` |
-| `training_with_side_camera.py` | Center camera plus left/right recovery examples | `model_side_camera.h5` | `training_outputs_side_camera/` |
-
-Both comparison scripts keep validation center-camera only and use their earlier baseline architecture and settings, separately from the current `train.py` pipeline. The side-camera variant adjusts the steering labels for its left/right training examples.
-
-```bash
-python training.py --epochs 20 --batch-size 64
-python training_with_side_camera.py --epochs 20 --batch-size 64
-```
-
-Use `--help` to inspect each script's options. The center-camera baseline writes to the root `model.h5` and its fixed output directory, so preserve existing checkpoints and logs before running it. The side-camera variant uses its own output paths. To record a drive with a saved side-camera checkpoint:
-
-```bash
-python drive.py model_side_camera.h5 side_camera_01 --project-controller
-```
-
-Choose an unused trial name for each recording.
-
 ## Simulator Usage
 
 Use an image-only `model.h5` in the project root. The current root checkpoint matches `training_outputs_06/model.h5`. A checkpoint that requires both an image and speed is incompatible with this controller. Run `python train.py` to generate a compatible checkpoint, or use an existing image-only model. Start one server, then select **Autonomous Mode** in the simulator.
@@ -211,8 +187,6 @@ train.py                    Training settings, pipeline, checkpoints and metrics
 data.py                     Image loading, preprocessing, and online augmentation
 steering.py                 Steering smoothing and road-center target estimation
 model.py                    NVIDIA-style CNN
-training.py                 Earlier center-camera comparison baseline
-training_with_side_camera.py Earlier baseline with side-camera recovery examples
 TestSimulation.py           Autonomous Mode controller
 drive.py                    Simulator recording tool
 environment-windows-gpu.yml Windows Conda environment
